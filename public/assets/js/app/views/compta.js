@@ -13,6 +13,7 @@
    Salaires versés : une ligne par personne = commissions des fiches de ventes (automatiques, plafonnées) +
    prime / salaire en plus (direction et comptabilité, sans maximum, option « chaque semaine » reconduite le
    lundi à 6h) ; le tout compté dans la charge « Salaires staff ». Les anciennes lignes libres restent affichées.
+   Heures effectuées (semaine 5 et suivantes) : récap des pointages de Présences sous les salaires.
    ===================================================================== */
 
 let currentWeekId = null;
@@ -100,6 +101,12 @@ function renderComptabilite() {
   html += `<section class="section" id="salSection">${sectionHead('Salaires versés', weekPayRows(week).length + (week.salaries || []).length, editStruct ? `<button class="btn btn-xs btn-sun" type="button" onclick="openPrimeModal('${week.id}')">${icon('plus', 'sm')}Prime / salaire en plus</button>` : '')}
     <p class="field-hint" style="margin:-6px 0 12px">${icon('receipt', 'sm')} <b>Commissions</b> : ajoutées toutes seules depuis les fiches de ventes de l'onglet Ventes (${commissionRule()} ; ${EXPORT_RULE} ; salaire maximum par semaine : ${capRule()} ; ${SURPLUS_RULE}). <b>Prime / salaire en plus</b> : la direction et la comptabilité peuvent ajouter un montant en plus des commissions à n'importe qui, même sans ventes — par exemple un manager qui gère tout l'établissement et n'est pas souvent au bar. La prime n'a pas de maximum ; cochez « chaque semaine » pour un salaire fixe reconduit tout seul le lundi à 6h. Tout est compté dans la charge « Salaires staff ».</p>
     ${renderSalaryTable(week, editStruct)}</section>`;
+  // Récap des heures effectuées (pointages de Présences), à côté des salaires — à partir de la semaine 5
+  if (showsHoursRecap(week)) {
+    const mon = week.dateDebut ? mondayOf(week.dateDebut) : '';
+    html += `<section class="section" id="hoursSection">${sectionHead('Heures effectuées', null, navAllowed('presences') ? `<button class="btn btn-xs" type="button" onclick="HOURS_WEEK='${mon}';goPage('presences')">${icon('clock', 'sm')}Présences</button>` : '')}
+      ${renderHoursRecap(week)}</section>`;
+  }
   // Ventes de la carte
   html += `<section class="section">${sectionHead('Ventes de la carte — récap de la semaine', null, `<span class="badge nodot">${comptaSales(week, 'carte').length ? 'calculé' : 'informatif'}</span>`)}${renderMenuSales(week, canFill)}</section>`;
   // Les cartes membres actives (qui a quelle carte VIP) ne sont plus ici mais dans l'onglet Topo (15/11/2026) ;
@@ -221,6 +228,48 @@ function renderSalaryTable(week, editStruct) {
     <tr class="total"><td>Total salaires</td><td></td><td class="num">${fmtMoney(totComm)}</td><td class="num">${totPrime ? '+ ' + fmtMoney(totPrime) : '—'}</td><td class="num">${fmtMoney(total)}</td><td></td><td></td>${editStruct ? '<td></td>' : ''}</tr>
   </tbody></table></div></div>`;
 }
+/* ---------- Récap des heures effectuées (14/12/2026) ----------
+   Sous « Salaires versés » : les heures de chacun sur la semaine comptable, d'après les pointages (Présences :
+   arrivée et départ notés, absences non comptées ; une soirée compte le jour où elle commence), avec le salaire
+   de la semaine (commissions + prime) à côté. Demandé pour la semaine 5 et les suivantes : rien avant. */
+const HOURS_RECAP_FROM = 5;
+function showsHoursRecap(week) { return !!week && !week.resume && (Number(week.numero) || 0) >= HOURS_RECAP_FROM; }
+function accountingDays(week) {
+  const out = [];
+  if (!week || !week.dateDebut || !week.dateFin) return out;
+  for (let d = week.dateDebut; d <= week.dateFin && out.length < 31; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+const dayLabelOf = (iso) => DAY_LABELS[(new Date(iso + 'T12:00:00').getDay() + 6) % 7];
+const hoursNum = (m) => hoursDec(m).toFixed(2).replace('.', ',');
+/* Une ligne par personne qui a des heures ou un salaire cette semaine */
+function weekHoursRecap(week) {
+  const days = accountingDays(week);
+  const { rows } = hoursOfDays(days);
+  const pay = weekPayRows(week);
+  const out = rows.map((r) => ({ ...r, salaire: (pay.find((p) => p.userId === r.userId) || {}).salaire || 0 }));
+  pay.forEach((p) => { if (!out.some((r) => r.userId === p.userId)) out.push({ userId: p.userId, days: Array(days.length).fill(0), total: 0, services: 0, pending: 0, salaire: p.salaire }); });
+  return { days, rows: out.sort((a, b) => b.total - a.total || userLabel(a.userId).localeCompare(userLabel(b.userId))) };
+}
+function renderHoursRecap(week) {
+  const { days, rows } = weekHoursRecap(week);
+  if (!days.length) return '<p class="muted" style="font-size:13.5px">Indiquez les dates de la semaine pour voir les heures.</p>';
+  const total = rows.reduce((s, r) => s + r.total, 0);
+  const pending = rows.reduce((s, r) => s + r.pending, 0);
+  const services = rows.reduce((s, r) => s + r.services, 0);
+  const sal = rows.reduce((s, r) => s + r.salaire, 0);
+  const people = rows.filter((r) => r.total).length;
+  const head = `<div class="hr-sum"><span><b>${fmtHours(total)}</b> au total</span><span>${people} personne${people > 1 ? 's' : ''} · ${services} service${services > 1 ? 's' : ''}</span>${pending ? `<span class="badge warn">${pending} service${pending > 1 ? 's' : ''} à valider</span>` : (services ? '<span class="badge good">Tout est validé</span>' : '')}</div>`;
+  if (!rows.length) return `<div class="card hours-recap">${head}<p class="muted" style="font-size:13.5px;padding:2px 4px">Aucune heure pointée cette semaine pour l'instant (il faut une heure d'arrivée et une heure de départ dans Présences).</p></div>`;
+  return `<div class="card hours-recap">${head}
+    <div class="table-scroll"><table class="tbl compact wh-tbl"><thead><tr><th>Nom</th>${days.map((d) => `<th class="num">${dayLabelOf(d)} ${Number(d.slice(8))}</th>`).join('')}<th class="num">Total</th><th class="num">Services</th><th>Validation</th><th class="num">Salaire de la semaine</th></tr></thead><tbody>
+      ${rows.map((r) => { const u = findUser(r.userId); return `<tr><td><span class="strong">${esc(userLabel(r.userId))}</span>${u ? `<small class="muted sal-role">${esc(roleLabel(u))}</small>` : ''}</td>${r.days.map((m) => `<td class="num${m ? '' : ' muted'}">${m ? hoursNum(m) : '—'}</td>`).join('')}
+        <td class="num strong">${r.total ? fmtHours(r.total) : '—'}</td><td class="num">${r.services || '—'}</td><td>${!r.services ? '<span class="muted">Pas d\'heures</span>' : r.pending ? `<span class="badge warn">${r.pending} à valider</span>` : '<span class="badge good">Validé</span>'}</td>
+        <td class="num">${r.salaire ? fmtMoney(r.salaire) : '—'}</td></tr>`; }).join('')}
+    </tbody><tfoot><tr><td class="strong">Total</td>${days.map((d, i) => { const m = rows.reduce((s, r) => s + r.days[i], 0); return `<td class="num">${m ? hoursNum(m) : '—'}</td>`; }).join('')}<td class="num strong">${fmtHours(total)}</td><td class="num">${services}</td><td></td><td class="num">${fmtMoney(sal)}</td></tr></tfoot></table></div>
+    <p class="field-hint" style="margin-top:10px">D'après les pointages de Présences (arrivée et départ notés ; les absences ne comptent pas). Heures en centièmes : 60 min = 1,00 h (1 h 45 = 1,75 h) ; une soirée compte le jour où elle commence (23 h → 4 h = le jour de 23 h). « Salaire de la semaine » = commissions + prime, comme dans « Salaires versés ».</p></div>`;
+}
+
 function renderMenuSales(week, editable) {
   // Semaine avec fiches de ventes : récapitulatif calculé à partir des ventes transférées
   const fiche = comptaSales(week, 'carte');
@@ -483,6 +532,13 @@ function exportWeekCSV(weekId) {
     lines.push([q(userLabel(x.userId)), q(detail), x.commission, x.prime, q(x.prime ? (p.primeMotif || 'Prime') + (p.primeFixe ? ' (chaque semaine)' : '') : ''), x.salaire, q(p.dateVersement), q(p.valide ? 'Oui' : 'Non')].join(';'));
   });
   (w.salaries || []).forEach((s) => lines.push([q(s.nom), q(s.poste), '', '', '', Number(s.montant) || 0, q(s.dateVersement), q(s.valide ? 'Oui' : 'Non')].join(';')));
+  // récap des heures effectuées (semaine 5 et suivantes)
+  if (showsHoursRecap(w)) {
+    const hr = weekHoursRecap(w);
+    lines.push('');
+    lines.push(['Heures effectuées', ...hr.days.map((d) => `${dayLabelOf(d)} ${fmtDateShort(d)}`), 'Total (h)', 'Services', 'À valider', 'Salaire de la semaine'].map(q).join(';'));
+    hr.rows.forEach((r) => lines.push([q(userLabel(r.userId)), ...r.days.map((m) => q(hoursNum(m))), q(hoursNum(r.total)), r.services, r.pending, r.salaire].join(';')));
+  }
   // la liste des membres (qui a quelle carte VIP) est dans l'onglet Topo ; la recette des cartes reste dans « Cartes membres »
   const fiche = comptaSales(w).sort((a, b) => ((a.date || '') + (a.createdAt || '')).localeCompare((b.date || '') + (b.createdAt || '')));
   if (fiche.length) {

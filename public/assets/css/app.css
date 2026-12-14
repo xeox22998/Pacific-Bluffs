@@ -354,6 +354,11 @@ input[type=checkbox].tick{width:20px;height:20px;accent-color:var(--sun);cursor:
 .wh-sum b{font-size:18px}
 .wh-tbl td.num,.wh-tbl th.num{text-align:right;white-space:nowrap}
 .wh-tbl tfoot td{border-top:2px solid var(--line-strong);font-weight:600}
+/* Récap des heures effectuées (comptabilité, sous les salaires) */
+.hours-recap{padding:16px;min-width:0}
+.hr-sum{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:12px;font-size:13.5px;color:var(--muted)}
+.hr-sum b{font-size:18px;color:var(--ink)}
+.hours-recap .sal-role{display:block;font-size:11.5px;margin-top:1px}
 /* Réunion / rendez-vous : inscription libre */
 .open-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .open-head .muted{font-size:13px;flex:1;min-width:200px}

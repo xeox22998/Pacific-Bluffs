@@ -283,15 +283,16 @@ let HOURS_WEEK = null; // lundi de la semaine affichée
 function mondayOf(iso) { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDate(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
 function addDays(iso, n) { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return isoDate(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
 /* Heures de chacun sur la semaine : services dont l'arrivée et le départ sont notés (la soirée compte le jour où elle commence) */
-function weekHours(mon) {
-  const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
+function weekHours(mon) { return hoursOfDays(Array.from({ length: 7 }, (_, i) => addDays(mon, i))); }
+/* Même calcul pour une liste de jours (semaine comptable, récap des heures de la comptabilité) */
+function hoursOfDays(days) {
   const per = new Map();
   DB.attendances.forEach((a) => {
     const ev = DB.events.find((e) => e.id === a.eventId);
     const i = ev ? days.indexOf(ev.date) : -1;
     const mins = durationMinutes(a.heureArrivee, a.heureDepart);
     if (i < 0 || mins === null || a.statut === 'Absent') return;
-    const r = per.get(a.userId) || { userId: a.userId, days: Array(7).fill(0), total: 0, services: 0, pending: 0 };
+    const r = per.get(a.userId) || { userId: a.userId, days: Array(days.length).fill(0), total: 0, services: 0, pending: 0 };
     r.days[i] += mins; r.total += mins; r.services++;
     if (a.statut !== 'Validé') r.pending++;
     per.set(a.userId, r);
