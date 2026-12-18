@@ -190,19 +190,21 @@ function renderSaleSheet(list) {
   if (canAddSaleOn(VENTE_DAY)) form = saleForm();
   else if (canFillFinance()) form = `<div class="sale-lock">${icon('shield', 'sm')}<span>${dayLockedByValidation(VENTE_DAY) ? 'Semaine validée par la direction : la fiche est verrouillée.' : 'Soirée passée à 6h : la fiche est verrouillée. Une erreur ? Prévenez la comptabilité, qui peut la corriger.'}</span></div>`;
 
-  // export : pas de commission, 1/3 du montant au salaire (pas de quantité ni de prix unitaire)
+  // export : pas de commission, 1/3 du montant au salaire (pas de quantité ni de prix unitaire) ;
+  // dépenses de l'export → charge « Approvisionnement bar » de la compta
   const partTxt = isExp ? `${EXPORT_SHARE} au salaire` : `part ${ratesText(rows, fallback)}`;
   const qtyCols = isExp ? '' : '<th class="num">Qté</th><th class="num">Prix</th>';
+  const dep = isExp ? sumDepenses(rows) : 0;
   return `<div class="card sale-sheet">
-    <div class="bs-head"><div><b>${t.emoji} ${t.long} — ${esc(saleDayLabel(VENTE_DAY).toLowerCase())}</b><small>${esc(status)}${isExp ? ` · pas de commission : ${EXPORT_SHARE} du montant de chaque export va au salaire de la semaine` : ''}</small></div>
-      <div class="bs-total">${fmtMoney(total)}<small>${partTxt} : ${fmtMoney(commissionOfSales(rows))}${capped ? ' · salaire max de la semaine atteint : le surplus reste à la compta' : ''}</small></div></div>
+    <div class="bs-head"><div><b>${t.emoji} ${t.long} — ${esc(saleDayLabel(VENTE_DAY).toLowerCase())}</b><small>${esc(status)}${isExp ? ` · pas de commission : ${EXPORT_SHARE} du montant de chaque export va au salaire de la semaine ; les dépenses vont dans « Approvisionnement bar »` : ''}</small></div>
+      <div class="bs-total">${fmtMoney(total)}<small>${partTxt} : ${fmtMoney(commissionOfSales(rows))}${isExp && dep ? ` · dépenses : ${fmtMoney(dep)}` : ''}${capped ? ' · salaire max de la semaine atteint : le surplus reste à la compta' : ''}</small></div></div>
     ${form}
-    ${rows.length ? `<div class="table-scroll"><table class="tbl compact bs-tbl"><thead><tr><th>Heure</th>${showSeller ? '<th>Vendeur</th>' : ''}<th>${isCard ? 'Carte' : isHosp ? 'Prestation' : isExp ? 'Export' : 'Article'}</th>${showClient ? '<th>Client</th>' : ''}${qtyCols}<th class="num">${isExp ? 'Montant' : 'Total'}</th><th class="num">${isExp ? `Salaire (${EXPORT_SHARE})` : `Part${mixed ? '' : ' ' + ratesText(rows)}`}</th><th></th></tr></thead><tbody>
+    ${rows.length ? `<div class="table-scroll"><table class="tbl compact bs-tbl"><thead><tr><th>Heure</th>${showSeller ? '<th>Vendeur</th>' : ''}<th>${isCard ? 'Carte' : isHosp ? 'Prestation' : isExp ? 'Export' : 'Article'}</th>${showClient ? '<th>Client</th>' : ''}${qtyCols}<th class="num">${isExp ? 'Montant' : 'Total'}</th>${isExp ? '<th class="num">Dépenses</th>' : ''}<th class="num">${isExp ? `Salaire (${EXPORT_SHARE})` : `Part${mixed ? '' : ' ' + ratesText(rows)}`}</th><th></th></tr></thead><tbody>
       ${rows.map((s) => `<tr><td>${esc(s.heure || '—')}</td>${showSeller ? `<td>${esc(userLabel(s.userId))}</td>` : ''}<td class="strong">${isHosp ? `<span class="hosp-tag ${({ 'Hébergement': 'heb', 'Cocon': 'coc' })[hospKind(s)] || ''}">${HOSP_TAGS[hospKind(s)]}</span>` : ''}${esc(s.nom)}</td>${showClient ? `<td>${esc(saleClients(s) || '—')}</td>` : ''}
-        ${isExp ? '' : `<td class="num">${Number(s.qty) || 0}</td><td class="num">${fmtMoney(Number(s.prix) || 0)}</td>`}<td class="num strong">${fmtMoney(saleTotal(s))}</td><td class="num">${fmtMoney(saleCommission(s))}${mixed && !isExp ? ` <small class="muted">${rateLabel(s)}</small>` : ''}</td>
+        ${isExp ? '' : `<td class="num">${Number(s.qty) || 0}</td><td class="num">${fmtMoney(Number(s.prix) || 0)}</td>`}<td class="num strong">${fmtMoney(saleTotal(s))}</td>${isExp ? `<td class="num">${saleDepense(s) ? '− ' + fmtMoney(saleDepense(s)) : '—'}</td>` : ''}<td class="num">${fmtMoney(saleCommission(s))}${mixed && !isExp ? ` <small class="muted">${rateLabel(s)}</small>` : ''}</td>
         <td>${canRemoveSale(s) ? `<button class="icon-btn xs" type="button" onclick="removeVente('${s.id}')" aria-label="Retirer ${isExp ? 'cet export' : 'cette vente'}">${icon('x', 'sm')}</button>` : ''}</td></tr>`).join('')}
-      </tbody><tfoot><tr><td colspan="${(showSeller ? 2 : 1) + 1 + (showClient ? 1 : 0) + (isExp ? 0 : 2)}" class="strong">Total</td><td class="num strong">${fmtMoney(total)}</td><td class="num strong">${fmtMoney(commissionOfSales(rows))}</td><td></td></tr></tfoot></table></div>`
-    : `<p class="muted bs-empty">${open && canFillFinance() ? (isExp ? 'Aucun export noté pour l\'instant. Indiquez le montant de l\'export puis « Ajouter » : c\'est enregistré tout de suite.' : 'Aucune vente notée pour l\'instant. Remplissez la ligne ci-dessus puis « Ajouter » : c\'est enregistré tout de suite.') : (isExp ? 'Aucun export sur cette fiche.' : 'Aucune vente sur cette fiche.')}</p>`}
+      </tbody><tfoot><tr><td colspan="${(showSeller ? 2 : 1) + 1 + (showClient ? 1 : 0) + (isExp ? 0 : 2)}" class="strong">Total</td><td class="num strong">${fmtMoney(total)}</td>${isExp ? `<td class="num strong">${dep ? '− ' + fmtMoney(dep) : '—'}</td>` : ''}<td class="num strong">${fmtMoney(commissionOfSales(rows))}</td><td></td></tr></tfoot></table></div>`
+    : `<p class="muted bs-empty">${open && canFillFinance() ? (isExp ? 'Aucun export noté pour l\'instant. Indiquez le montant de l\'export et ses dépenses puis « Ajouter » : c\'est enregistré tout de suite.' : 'Aucune vente notée pour l\'instant. Remplissez la ligne ci-dessus puis « Ajouter » : c\'est enregistré tout de suite.') : (isExp ? 'Aucun export sur cette fiche.' : 'Aucune vente sur cette fiche.')}</p>`}
   </div>`;
 }
 function saleForm() {
@@ -243,10 +245,11 @@ function saleForm() {
       ${add}</div>`;
   }
   if (VENTE_TYPE === 'export') {
-    // Export : seulement le montant (et un détail facultatif)
-    return `<div class="bs-add">${seller}
-      <input class="input bs-amount" id="svExport" type="number" min="1" step="1" placeholder="Montant de l'export ($)" aria-label="Montant de l'export en dollars" ${enter}>
-      <input class="input bs-label" id="svLabel" maxlength="60" placeholder="Détail (facultatif)" aria-label="Détail de l'export (facultatif)" ${enter}>
+    // Export : le montant de l'export, ses dépenses (→ « Approvisionnement bar ») et un détail facultatif
+    return `<div class="bs-add bs-fields">${seller ? `<label class="bs-field bs-seller-f"><span>Vendeur</span>${seller}</label>` : ''}
+      <label class="bs-field bs-amount"><span>Montant de l'export ($)</span><input class="input" id="svExport" type="number" min="1" step="1" inputmode="decimal" placeholder="ex : 30000" ${enter}></label>
+      <label class="bs-field bs-amount"><span>Dépenses ($) → Approvisionnement bar</span><input class="input" id="svDepense" type="number" min="0" step="1" inputmode="decimal" placeholder="0" ${enter}></label>
+      <label class="bs-field bs-label"><span>Détail (facultatif)</span><input class="input" id="svLabel" maxlength="60" placeholder="ex : cargo docks" ${enter}></label>
       ${add}</div>`;
   }
   if (VENTE_TYPE === 'carteVip') {
@@ -374,11 +377,15 @@ function addVente() {
     rec = { nom: label, categorie: 'Entrée', prix, qty };
     VENTE_LAST.hospLabel['Entrée'] = label; VENTE_LAST.hospPrix['Entrée'] = String(prix); focus = 'svPrice';
   } else if (type === 'export') {
-    // Export : le montant seulement, 1/3 au salaire (pas de commission)
+    // Export : le montant (1/3 au salaire, pas de commission) et les dépenses (→ « Approvisionnement bar »)
     const prix = Math.round(Number(val('svExport')) * 100) / 100;
     if (!(prix > 0 && prix <= 1000000)) { toast("Indiquez le montant de l'export (en $).", 'error'); const el = document.getElementById('svExport'); if (el) el.focus(); return; }
+    const depRaw = val('svDepense').trim();
+    const depense = Math.round(Number(depRaw || 0) * 100) / 100;
+    if (!(depense >= 0 && depense <= 1000000)) { toast("Indiquez le montant des dépenses (en $), ou laissez vide s'il n'y en a pas.", 'error'); const el = document.getElementById('svDepense'); if (el) el.focus(); return; }
     const detail = val('svLabel').trim().slice(0, 60);
     rec = { nom: detail ? 'Export — ' + detail : 'Export', categorie: 'Export', prix, qty: 1 };
+    if (depense > 0) rec.depense = depense;
     focus = 'svExport';
   } else {
     const tier = membershipTiers().find((t) => t.key === val('svTier'));
@@ -395,14 +402,14 @@ function addVente() {
   if (type === 'carteVip' && !isShared()) DB.avantages.push(vipAvantageOf(sale));
   const wk = weekSalesOf(date, [sellerId]);
   const over = sellerPay(wk.filter(isSaleTransferred), wk.filter((s) => !isSaleTransferred(s))).surplus > 0;
-  toast(`${type === 'export' ? `${rec.nom} enregistré (${fmtMoney(saleTotal(sale))}) — ${EXPORT_SHARE} au salaire` : `${rec.qty} × ${rec.nom} enregistré (${fmtMoney(saleTotal(sale))}) — part ${pctOf(sale.taux)}`} : ${fmtMoney(saleCommission(sale))}${over ? ` (salaire max de la semaine atteint : le surplus reste à la compta)` : ''}${type === 'carteVip' ? ` · ${rec.client} ajouté au Topo` : ''}.`, 'success');
+  toast(`${type === 'export' ? `${rec.nom} enregistré (${fmtMoney(saleTotal(sale))}${rec.depense ? `, dépenses ${fmtMoney(rec.depense)}` : ''}) — ${EXPORT_SHARE} au salaire` : `${rec.qty} × ${rec.nom} enregistré (${fmtMoney(saleTotal(sale))}) — part ${pctOf(sale.taux)}`} : ${fmtMoney(saleCommission(sale))}${over ? ` (salaire max de la semaine atteint : le surplus reste à la compta)` : ''}${type === 'carteVip' ? ` · ${rec.client} ajouté au Topo` : ''}.`, 'success');
   refresh();
   setTimeout(() => { const el = document.getElementById(focus); if (el) el.focus(); }, 60);
 }
 function removeVente(id) {
   const s = allSales().find((x) => x.id === id);
   if (!s || !canRemoveSale(s)) return;
-  confirmAction(isExportSale(s) ? `Retirer l'export « ${esc(s.nom)} » (${fmtMoney(saleTotal(s))}) ?` : `Retirer la vente « ${Number(s.qty) || 0} × ${esc(s.nom)} » (${fmtMoney(saleTotal(s))}) ?`, () => {
+  confirmAction(isExportSale(s) ? `Retirer l'export « ${esc(s.nom)} » (${fmtMoney(saleTotal(s))}${saleDepense(s) ? `, dépenses ${fmtMoney(saleDepense(s))}` : ''}) ?` : `Retirer la vente « ${Number(s.qty) || 0} × ${esc(s.nom)} » (${fmtMoney(saleTotal(s))}) ?`, () => {
     DB.barSales = DB.barSales.filter((x) => x.id !== id);
     // la carte VIP part aussi du Topo (en base partagée : le serveur s'en charge)
     if (s.type === 'carteVip' && !isShared()) DB.avantages = DB.avantages.filter((a) => !(a.id === 'av_' + id && a.origine === 'vente'));
@@ -521,8 +528,8 @@ function exportDossierCSV() {
     lines.push([q(userLabel(p.userId)), q(gradeOf(DB.users.find((u) => u.id === p.userId))), q(''), 0, 0, 0, 0, 0, 0, q(''), 0, 0, 0, p.prime, q(p.motif || 'Prime'), p.prime].join(';'));
   });
   lines.push('');
-  lines.push(['Soirée', 'Heure', 'Vendeur', 'Fiche', 'Article', 'Client', 'Quantité', 'Prix', 'Total', 'Taux', 'Part', 'État'].map(q).join(';'));
-  sales.forEach((s) => lines.push([q(s.date), q(s.heure), q(userLabel(s.userId)), q(saleTypeInfo(saleType(s)).label + (saleType(s) === 'hospitalite' ? ' — ' + hospKind(s) : '')), q(s.nom), q(saleClients(s)), Number(s.qty) || 0, Number(s.prix) || 0, saleTotal(s), q(rateLabel(s)), saleCommission(s), q(isSaleTransferred(s) ? 'Transféré' : 'En cours')].join(';')));
+  lines.push(['Soirée', 'Heure', 'Vendeur', 'Fiche', 'Article', 'Client', 'Quantité', 'Prix', 'Total', 'Dépenses (export)', 'Taux', 'Part', 'État'].map(q).join(';'));
+  sales.forEach((s) => lines.push([q(s.date), q(s.heure), q(userLabel(s.userId)), q(saleTypeInfo(saleType(s)).label + (saleType(s) === 'hospitalite' ? ' — ' + hospKind(s) : '')), q(s.nom), q(saleClients(s)), Number(s.qty) || 0, Number(s.prix) || 0, saleTotal(s), saleDepense(s), q(rateLabel(s)), saleCommission(s), q(isSaleTransferred(s) ? 'Transféré' : 'En cours')].join(';')));
   downloadFile(`pacific-bluffs-dossier-salaires-${from}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
   logActivity('Export du dossier salaires', `Semaine du ${fmtDateShort(from)}`);
 }

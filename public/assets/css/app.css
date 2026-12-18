@@ -878,6 +878,12 @@ button.ev-row:hover{background:var(--surface-2);transform:translateX(4px)}
 .bs-add .bs-reward{flex:1 1 230px}
 .bs-field{display:flex;flex-direction:column;gap:3px;flex:0 1 190px;min-width:0}
 .bs-field span{font-size:11.5px;color:var(--muted);padding-left:14px}
+/* Fiche Export : montant, dépenses, détail (libellés au-dessus des cases, bouton aligné en bas) */
+.bs-fields{align-items:flex-end}
+.bs-add .bs-field > .input{flex:none;width:100%}
+.bs-add .bs-field.bs-amount{flex:0 1 230px}
+.bs-add .bs-field.bs-label{flex:1 1 220px}
+.bs-add .bs-field.bs-seller-f{flex:0 1 230px}
 .topo-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .topo-search{flex:1 1 260px;min-width:0;max-width:420px}
 .topo-tonight{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
@@ -904,6 +910,8 @@ button.ev-row:hover{background:var(--surface-2);transform:translateX(4px)}
 @media (max-width:640px){
   .sale-tabs.has-4{grid-template-columns:repeat(2,minmax(0,1fr))}
   .bs-field{flex:1 1 100%}
+  .bs-add .bs-field.bs-amount{flex:1 1 140px}
+  .bs-add .bs-field.bs-label,.bs-add .bs-field.bs-seller-f{flex:1 1 100%}
   .topo-grid{grid-template-columns:minmax(0,1fr)}
   .topo-search{max-width:none}
   .topo-item{flex-wrap:wrap}

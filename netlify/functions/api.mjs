@@ -195,6 +195,7 @@ function normalizeSale(r, lists) {
   const { menu, cartes, cocons } = lists || {};
   const type = SALE_TYPES.includes(r.type) ? r.type : 'carte';
   const out = { ...r, type, qty: Math.min(999, Math.max(1, Math.round(Number(r.qty) || 1))), nom: clean(r.nom, 80) };
+  delete out.depense; // dépenses : seulement sur un export (remises plus bas)
   if (r.client !== undefined) out.client = clean(r.client, 60);
   if (r.client2 !== undefined) out.client2 = clean(r.client2, 60);
   if (type === 'carte') {
@@ -205,12 +206,15 @@ function normalizeSale(r, lists) {
     out.qty = 1;
     if (!out.prix) return null;
   } else if (type === 'export') {
-    // export : on note seulement le montant (une ligne = un export)
+    // export : le montant (une ligne = un export) et ses dépenses, qui vont dans la charge
+    // « Approvisionnement bar » de la comptabilité (le salaire reste 1/3 du montant)
     out.prix = capPrice(r.prix);
     out.qty = 1;
     out.categorie = 'Export';
     out.nom = clean(r.nom, 80) || 'Export';
     delete out.client; delete out.client2; delete out.itemId;
+    const dep = capPrice(r.depense);
+    if (dep > 0) out.depense = dep;
     if (!out.prix) return null;
   } else {
     out.categorie = HOSP_KINDS.includes(r.categorie) ? r.categorie : 'Entrée';

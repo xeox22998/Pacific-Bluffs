@@ -81,7 +81,7 @@ function renderComptabilite() {
   const tonight = serviceDay();
   const live = tonight >= (week.dateDebut || '') && tonight <= (week.dateFin || '') ? allSales().filter((s) => s.date === tonight) : [];
   html += `<section class="section">${sectionHead('Revenus hebdomadaires', null, `<button class="btn btn-xs" type="button" onclick="openVentesDay(null,null)">${icon('receipt', 'sm')}Fiches de ventes</button>${editStruct ? `<button class="btn btn-xs" type="button" onclick="addRevenueRow('${week.id}')">${icon('plus', 'sm')}Ligne</button>` : ''}`)}
-    <p class="field-hint" style="margin:-6px 0 12px">Les cases marquées ${icon('receipt', 'sm')} se remplissent toutes seules avec les fiches de ventes de l'onglet Ventes, chaque matin à 6h.${live.length ? ` Ce soir : <b>${fmtMoney(sumSales(live))}</b> de ventes en cours, ajoutées à 6h.` : ''} Les clients qui ont une carte VIP sont dans l'onglet <button class="link-btn" type="button" onclick="goPage('topo')">Topo</button> ; les récompenses offertes n'entrent pas en comptabilité.</p>
+    <p class="field-hint" style="margin:-6px 0 12px">Les cases marquées ${icon('receipt', 'sm')} se remplissent toutes seules avec les fiches de ventes de l'onglet Ventes, chaque matin à 6h ; les dépenses notées sur la fiche Export s'ajoutent à « Approvisionnement bar ».${live.length ? ` Ce soir : <b>${fmtMoney(sumSales(live))}</b> de ventes en cours, ajoutées à 6h.` : ''} Les clients qui ont une carte VIP sont dans l'onglet <button class="link-btn" type="button" onclick="goPage('topo')">Topo</button> ; les récompenses offertes n'entrent pas en comptabilité.</p>
     ${renderRevenueTable(week, editStruct, canFill)}</section>`;
   // Charges
   html += `<section class="section">${sectionHead('Charges &amp; dépenses', null, editStruct ? `<button class="btn btn-xs" type="button" onclick="addExpenseRow('${week.id}')">${icon('plus', 'sm')}Ligne</button>` : '')}${renderExpenseTable(week, editStruct, canFill)}</section>`;
@@ -166,14 +166,25 @@ function renderExpenseTable(week, editStruct, canFill) {
     const isSal = isSalaryExpense(week, e);
     const comm = isSal ? weekCommissionTotal(week) : 0;
     const primes = isSal ? weekPrimeTotal(week) : 0;
-    const auto = round2(comm + primes);
+    // « Approvisionnement bar » : la saisie + les dépenses des exports (fiche Export, à 6h)
+    const dep = isSupplyExpense(week, e) ? weekExportDepenses(week) : 0;
+    const salAuto = round2(comm + primes);
     // commissions au-delà des salaires maximums : pas comptées en charge, elles restent dans le bénéfice
     const surplus = comm ? weekSurplusTotal(week) : 0;
     const manual = canFill ? moneyInput(e.montant, `updateExpenseCell('${week.id}',${i},'montant',this.value)`) : fmtMoney(Number(e.montant) || 0);
-    const tag = [comm ? 'commissions des ventes' : '', primes ? 'primes' : ''].filter(Boolean).join(' et ');
-    return `<tr${auto ? ' class="bar-row"' : ''}>
-      <td>${editStruct ? textInput(e.categorie, `updateExpenseCell('${week.id}',${i},'categorie',this.value)`, 190) : `<span class="strong">${esc(e.categorie)}</span>`}${auto ? `<span class="auto-tag">${icon('receipt', 'sm')}+ ${tag}${surplus ? ` · ${fmtMoney(surplus)} au-delà des max restent à la compta` : ''}</span>` : ''}</td>
-      <td class="num">${auto ? `<span class="auto-sum">${manual}<button class="bar-auto" type="button" onclick="document.getElementById('salSection')?.scrollIntoView({behavior:'smooth',block:'start'})" title="${comm ? `Commissions des fiches de ventes : ${esc(fmtMoney(comm))}` : ''}${comm && primes ? ' · ' : ''}${primes ? `Primes et salaires en plus : ${esc(fmtMoney(primes))}` : ''}">+ ${fmtMoney(auto)}</button></span>` : manual}</td>
+    const tags = [];
+    if (salAuto) tags.push(`<span class="auto-tag">${icon('receipt', 'sm')}+ ${[comm ? 'commissions des ventes' : '', primes ? 'primes' : ''].filter(Boolean).join(' et ')}${surplus ? ` · ${fmtMoney(surplus)} au-delà des max restent à la compta` : ''}</span>`);
+    if (dep) tags.push(`<span class="auto-tag">${icon('receipt', 'sm')}+ dépenses des exports</span>`);
+    const btns = [];
+    if (salAuto) btns.push(`<button class="bar-auto" type="button" onclick="document.getElementById('salSection')?.scrollIntoView({behavior:'smooth',block:'start'})" title="${comm ? `Commissions des fiches de ventes : ${esc(fmtMoney(comm))}` : ''}${comm && primes ? ' · ' : ''}${primes ? `Primes et salaires en plus : ${esc(fmtMoney(primes))}` : ''}">+ ${fmtMoney(salAuto)}</button>`);
+    if (dep) {
+      // ouvre la fiche Export du dernier jour qui a des dépenses
+      const day = comptaSales(week, 'export').filter((s) => saleDepense(s) && s.date).map((s) => s.date).sort().pop();
+      btns.push(`<button class="bar-auto" type="button" onclick="openVentesDay(${day ? `'${day}'` : 'null'},'export')" title="Dépenses notées sur la fiche Export (transférées à 6h)">+ ${fmtMoney(dep)}</button>`);
+    }
+    return `<tr${btns.length ? ' class="bar-row"' : ''}>
+      <td>${editStruct ? textInput(e.categorie, `updateExpenseCell('${week.id}',${i},'categorie',this.value)`, 190) : `<span class="strong">${esc(e.categorie)}</span>`}${tags.join('')}</td>
+      <td class="num">${btns.length ? `<span class="auto-sum">${manual}${btns.join('')}</span>` : manual}</td>
       <td class="wrap-cell">${canFill ? `<input class="cell-in wide" type="text" value="${esc(e.observations || '')}" onchange="updateExpenseCell('${week.id}',${i},'observations',this.value)">` : esc(e.observations || '—')}</td>
       ${editStruct ? `<td><button class="icon-btn xs" type="button" onclick="removeExpenseRow('${week.id}',${i})" aria-label="Supprimer la ligne">${icon('x', 'sm')}</button></td>` : ''}
     </tr>`;
@@ -514,7 +525,8 @@ function exportWeekCSV(weekId) {
   w.expenses.forEach((e) => {
     const sal = isSalaryExpense(w, e);
     const comm = sal ? weekCommissionTotal(w) : 0, primes = sal ? weekPrimeTotal(w) : 0;
-    const note = [comm ? `${comm} $ de commissions des ventes${weekSurplusTotal(w) ? ` (plafonnées : ${weekSurplusTotal(w)} $ au-delà des salaires maximums restent à la compta)` : ''}` : '', primes ? `${primes} $ de primes et salaires en plus` : ''].filter(Boolean).join(' + ');
+    const dep = isSupplyExpense(w, e) ? weekExportDepenses(w) : 0;
+    const note = [comm ? `${comm} $ de commissions des ventes${weekSurplusTotal(w) ? ` (plafonnées : ${weekSurplusTotal(w)} $ au-delà des salaires maximums restent à la compta)` : ''}` : '', primes ? `${primes} $ de primes et salaires en plus` : '', dep ? `${dep} $ de dépenses des exports` : ''].filter(Boolean).join(' + ');
     lines.push([q(e.categorie), expenseValue(w, e), q((note ? `dont ${note}. ` : '') + (e.observations || ''))].join(';'));
   });
   lines.push([q('TOTAL CHARGES'), t.charges].join(';'));
@@ -543,8 +555,8 @@ function exportWeekCSV(weekId) {
   const fiche = comptaSales(w).sort((a, b) => ((a.date || '') + (a.createdAt || '')).localeCompare((b.date || '') + (b.createdAt || '')));
   if (fiche.length) {
     lines.push('');
-    lines.push(['Fiches de ventes — soirée', 'Heure', 'Vendeur', 'Fiche', 'Article', 'Client', 'Quantité', 'Prix', 'Total', 'Taux', 'Part'].map(q).join(';'));
-    fiche.forEach((s) => lines.push([q(s.date || DAY_LABELS[DAY_KEYS.indexOf(s.day)]), q(s.heure), q(userLabel(s.userId)), q((SALE_TYPES.find((t) => t.id === saleType(s)) || SALE_TYPES[0]).label + (saleType(s) === 'hospitalite' ? ' — ' + hospKind(s) : '')), q(s.nom), q(saleClients(s)), Number(s.qty) || 0, Number(s.prix) || 0, saleTotal(s), q(rateLabel(s)), saleCommission(s)].join(';')));
+    lines.push(['Fiches de ventes — soirée', 'Heure', 'Vendeur', 'Fiche', 'Article', 'Client', 'Quantité', 'Prix', 'Total', 'Dépenses (export)', 'Taux', 'Part'].map(q).join(';'));
+    fiche.forEach((s) => lines.push([q(s.date || DAY_LABELS[DAY_KEYS.indexOf(s.day)]), q(s.heure), q(userLabel(s.userId)), q((SALE_TYPES.find((t) => t.id === saleType(s)) || SALE_TYPES[0]).label + (saleType(s) === 'hospitalite' ? ' — ' + hospKind(s) : '')), q(s.nom), q(saleClients(s)), Number(s.qty) || 0, Number(s.prix) || 0, saleTotal(s), saleDepense(s), q(rateLabel(s)), saleCommission(s)].join(';')));
   }
   downloadFile(`pacific-bluffs-compta-semaine-${w.numero}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
   logActivity('Export CSV', 'Semaine ' + w.numero);

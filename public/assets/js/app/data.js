@@ -371,6 +371,10 @@ function saleCap(s) {
 }
 function saleCommission(s) { return round2(saleTotal(s) * saleRate(s)); }
 function commissionOfSales(list) { return round2(list.reduce((t, s) => t + saleTotal(s) * saleRate(s), 0)); }
+/* Dépenses d'un export (18/12/2026) : notées avec le montant de l'export, elles vont à 6h dans la charge
+   « Approvisionnement bar » de la comptabilité. Le salaire reste 1/3 du montant de l'export. */
+function saleDepense(s) { return isExportSale(s) ? round2(Math.max(0, Number(s.depense) || 0)) : 0; }
+function sumDepenses(list) { return round2(list.reduce((t, s) => t + saleDepense(s), 0)); }
 /* Plafond d'une semaine de ventes d'un vendeur : le plus haut de ses ventes (0 = sans maximum) */
 function capOfSales(list) {
   let m = -1;
@@ -573,7 +577,17 @@ function carryPrimes(prev, activeIds) {
 /* Charge « Salaires staff » : saisie manuelle + commissions calculées + primes */
 function isSalaryExpense(week, e) { return (week.expenses || []).find((x) => /salaire/i.test(x.categorie || '')) === e; }
 function salaryAutoTotal(week) { return round2(weekCommissionTotal(week) + weekPrimeTotal(week)); }
-function expenseValue(week, e) { return (Number(e.montant) || 0) + (isSalaryExpense(week, e) ? salaryAutoTotal(week) : 0); }
+/* Charge « Approvisionnement bar » : saisie manuelle + dépenses des exports passés en compta (6h).
+   Sans ligne « Approvisionnement », elles vont dans « Autres dépenses » (ou la dernière ligne) pour ne pas se perdre. */
+function supplyExpenseRow(week) {
+  const list = (week && week.expenses) || [];
+  return list.find((x) => /approvisionnement/i.test(x.categorie || '')) || list.find((x) => /autres?\s+d[ée]penses?/i.test(x.categorie || '')) || list[list.length - 1] || null;
+}
+function isSupplyExpense(week, e) { return !!e && supplyExpenseRow(week) === e; }
+function weekExportDepenses(week) { return sumDepenses(comptaSales(week, 'export')); }
+function expenseValue(week, e) {
+  return (Number(e.montant) || 0) + (isSalaryExpense(week, e) ? salaryAutoTotal(week) : 0) + (isSupplyExpense(week, e) ? weekExportDepenses(week) : 0);
+}
 function weekTotals(week) {
   const recettes = (week.revenues || []).reduce((s, r) => s + revenueRowTotal(r, week), 0);
   const charges = (week.expenses || []).reduce((s, e) => s + expenseValue(week, e), 0);
